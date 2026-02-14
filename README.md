@@ -18,7 +18,7 @@
 
 NanoClaw gives you the same core functionality in a codebase you can understand in 8 minutes. One process. A handful of files. Agents run in actual Linux containers with filesystem isolation, not behind permission checks.
 
-## Quick Start
+## Quick Start (Apple Silicon Mac)
 
 ```bash
 git clone https://github.com/gavrielc/nanoclaw.git
@@ -27,6 +27,303 @@ claude
 ```
 
 Then run `/setup`. Claude Code handles everything: dependencies, authentication, container setup, service configuration.
+
+## Quick Start (Intel Mac / Linux / Testing)
+
+If you're using an Intel Mac or want to test without Apple Container, use **LOCAL_MODE**:
+
+```bash
+git clone https://github.com/gavrielc/nanoclaw.git
+cd nanoclaw
+npm install
+
+# Create .env file with API key
+echo "ANTHROPIC_API_KEY=sk-ant-your-key-here" > .env
+
+# Run in local mode (no container)
+LOCAL_MODE=true npm run dev
+```
+
+Then type messages directly in the terminal to test the agent.
+
+---
+
+## Detailed Setup Guide
+
+### Prerequisites
+
+| Requirement | Description |
+|-------------|-------------|
+| Node.js 20+ | [Download](https://nodejs.org/) |
+| Claude Code | [Download](https://claude.ai/download) |
+| Apple Silicon Mac (for container mode) | Apple Container will be installed automatically |
+| Intel Mac / Linux (for local mode) | Docker Desktop or LOCAL_MODE |
+
+### Step 1: Clone and Install
+
+```bash
+git clone https://github.com/gavrielc/nanoclaw.git
+cd nanoclaw
+npm install
+```
+
+### Step 2: Configure API Key
+
+NanoClaw uses Claude API for AI capabilities. You need an Anthropic API key.
+
+**Option A: Environment Variable**
+
+```bash
+# Add to your shell profile (~/.zshrc or ~/.bashrc)
+export ANTHROPIC_API_KEY="sk-ant-your-api-key-here"
+```
+
+**Option B: .env File**
+
+Create a `.env` file in the project root:
+
+```bash
+echo "ANTHROPIC_API_KEY=sk-ant-your-api-key-here" > .env
+```
+
+**Option C: Interactive Setup**
+
+Run `/setup` and Claude Code will guide you through authentication.
+
+### Step 3: WhatsApp Authentication
+
+Run the setup skill for WhatsApp authentication:
+
+```bash
+npx tsx -e "import './src/skills.js';"
+# Then use the /setup skill via Claude Code
+```
+
+Or manually:
+
+1. Run `npm run dev`
+2. Scan the QR code with your WhatsApp phone
+3. Authentication credentials are saved in `store/`
+
+### Step 4: Start the Service
+
+**Container Mode (Apple Silicon Mac):**
+
+```bash
+npm run dev
+```
+
+**Local Mode (Intel Mac / Linux / Testing):**
+
+```bash
+LOCAL_MODE=true npm run dev
+```
+
+**As a Background Service (macOS):**
+
+```bash
+# Install launch agent
+launchctl load ~/Library/LaunchAgents/com.nanoclaw.plist
+
+# Check status
+launchctl list | grep nanoclaw
+```
+
+---
+
+## Configuration
+
+### Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `ANTHROPIC_API_KEY` | Yes | Your Anthropic API key |
+| `LOCAL_MODE` | No | Set to `true` to run without containers |
+| `ASSISTANT_NAME` | No | Trigger name (default: `Andy`) |
+| `TELEGRAM_BOT_TOKEN` | No | For Telegram integration |
+| `CONTAINER_TIMEOUT` | No | Agent timeout in ms (default: 1800000) |
+| `MAX_CONCURRENT_CONTAINERS` | No | Max parallel agents (default: 5) |
+
+### Directory Structure
+
+```
+nanoclaw/
+├── store/              # Runtime data (credentials, sessions)
+│   └── messages.db     # SQLite database
+├── groups/             # Per-group directories
+│   └── main/          # Main group (your private chat)
+│       └── CLAUDE.md  # Group memory
+├── knowledge/          # Knowledge base
+│   ├── base/         # Base knowledge
+│   └── domains/      # Domain-specific knowledge
+├── data/              # Session & IPC data
+│   ├── sessions/     # Claude session data
+│   └── ipc/         # Inter-process communication
+└── container/         # Agent container definition
+```
+
+### Per-Group Configuration
+
+Each group has its own directory in `groups/{folder}/` with:
+
+- `CLAUDE.md` - Group-specific memory and instructions
+- `logs/` - Conversation logs
+
+To add a new group, simply mention it in your main chat and the assistant will guide you through registration.
+
+---
+
+## Deployment
+
+### Local Development
+
+```bash
+# Install dependencies
+npm install
+
+# Run with hot reload
+npm run dev
+
+# Build TypeScript
+npm run build
+```
+
+### Production Deployment
+
+#### Option 1: Home Server (Linux)
+
+1. Install Docker:
+   ```bash
+   curl -fsSL https://get.docker.com | sh
+   sudo usermod -aG docker $USER
+   ```
+
+2. Install Node.js 20+:
+   ```bash
+   curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+   sudo apt-get install -y nodejs
+   ```
+
+3. Clone and configure:
+   ```bash
+   git clone https://github.com/gavrielc/nanoclaw.git
+   cd nanoclaw
+   npm install
+   echo "ANTHROPIC_API_KEY=your-key" > .env
+   ```
+
+4. Run in Docker mode (set up via `/setup` skill)
+
+5. Use systemd for auto-start:
+   ```bash
+   sudo tee /etc/systemd/system/nanoclaw.service > /dev/null <<EOF
+   [Unit]
+   Description=NanoClaw
+   After=network.target
+
+   [Service]
+   Type=simple
+   User=$USER
+   WorkingDirectory=/path/to/nanoclaw
+   ExecStart=/usr/bin/npm run dev
+   Restart=always
+
+   [Install]
+   WantedBy=multi-user.target
+   EOF
+
+   sudo systemctl daemon-reload
+   sudo systemctl enable nanoclaw
+   sudo systemctl start nanoclaw
+   ```
+
+#### Option 2: Cloud Server (VPS)
+
+For 24/7 operation on a cloud VPS:
+
+1. **VPS Requirements:**
+   - 2+ CPU cores
+   - 4GB+ RAM
+   - Docker support (most VPS providers)
+
+2. **Deploy with Docker:**
+   ```bash
+   # On your VPS
+   git clone https://github.com/gavrielc/nanoclaw.git
+   cd nanoclaw
+
+   # Build the container
+   ./container/build.sh
+
+   # Run with environment variables
+   docker run -d \
+     --name nanoclaw \
+     -v $(pwd)/store:/app/store \
+     -v $(pwd)/groups:/app/groups \
+     -v $(pwd)/data:/app/data \
+     -e ANTHROPIC_API_KEY=your-key \
+     nanoclaw-agent:latest
+   ```
+
+3. **Expose WhatsApp:** You'll need to use WhatsApp Web which requires browser access. Consider using a headless browser service or a separate VM for WhatsApp authentication.
+
+#### Option 3: Always-On Mac (Home Lab)
+
+For macOS users who want always-on operation:
+
+1. **LaunchAgent for auto-start:**
+   ```bash
+   mkdir -p ~/Library/LaunchAgents
+   cat > ~/Library/LaunchAgents/com.nanoclaw.plist <<EOF
+   <?xml version="1.0" encoding="UTF-8"?>
+   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+   <plist version="1.0">
+   <dict>
+       <key>Label</key>
+       <string>com.nanoclaw</string>
+       <key>ProgramArguments</key>
+       <array>
+           <string>/path/to/nanoclaw/node_modules/.bin/tsx</string>
+           <string>/path/to/nanoclaw/src/index.ts</string>
+       </array>
+       <key>WorkingDirectory</key>
+       <string>/path/to/nanoclaw</string>
+       <key>EnvironmentVariables</key>
+       <dict>
+           <key>ANTHROPIC_API_KEY</key>
+           <string>your-api-key</string>
+       </dict>
+       <key>RunAtLoad</key>
+       <true/>
+       <key>KeepAlive</key>
+       <true/>
+   </dict>
+   </plist>
+   EOF
+
+   launchctl load ~/Library/LaunchAgents/com.nanoclaw.plist
+   ```
+
+2. **Keep Mac awake:** Use `pmsl noidle` or Energy Saver settings
+
+### Network Considerations
+
+- **WhatsApp Web:** Requires stable connection to WhatsApp servers. Use a VPN if in a restricted region.
+- **Public exposure:** Don't expose NanoClaw directly to the internet. Use a secure tunnel if needed.
+- **Firewall:** Only allow necessary ports if running services.
+
+### Backup
+
+Regularly backup:
+
+```bash
+# Backup essential data
+tar -czf nanoclaw-backup-$(date +%Y%m%d).tar.gz \
+  store/ \
+  groups/ \
+  data/sessions/ \
+  .env
+```
 
 ## Philosophy
 
@@ -54,6 +351,7 @@ Then run `/setup`. Claude Code handles everything: dependencies, authentication,
 - **Container isolation** - Agents sandboxed in Apple Container (macOS) or Docker (macOS/Linux)
 - **Agent Swarms** - Spin up teams of specialized agents that collaborate on complex tasks (first personal AI assistant to support this)
 - **Optional integrations** - Add Gmail (`/add-gmail`) and more via skills
+- **LOCAL_MODE** - Run directly on host (Intel Mac, Linux, testing without containers)
 
 ## Usage
 
@@ -110,10 +408,25 @@ Skills we'd love to see:
 
 ## Requirements
 
-- macOS or Linux
+### Container Mode (Apple Silicon Mac - Recommended)
+
+- macOS (Apple Silicon)
 - Node.js 20+
 - [Claude Code](https://claude.ai/download)
-- [Apple Container](https://github.com/apple/container) (macOS) or [Docker](https://docker.com/products/docker-desktop) (macOS/Linux)
+- [Apple Container](https://github.com/apple/container) (installed automatically during setup)
+
+### Local Mode (Intel Mac / Linux / Testing)
+
+- macOS or Linux
+- Node.js 20+
+- No container required (runs directly on host)
+
+### Production Mode (Linux Server)
+
+- Linux (Ubuntu 20.04+ recommended)
+- Node.js 20+
+- Docker
+- 4GB+ RAM recommended
 
 ## Architecture
 

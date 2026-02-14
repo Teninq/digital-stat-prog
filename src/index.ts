@@ -1,11 +1,13 @@
 import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import readline from 'readline';
 
 import {
   ASSISTANT_NAME,
   DATA_DIR,
   IDLE_TIMEOUT,
+  LOCAL_MODE,
   MAIN_GROUP_FOLDER,
   POLL_INTERVAL,
   TRIGGER_PATTERN,
@@ -17,6 +19,7 @@ import {
   writeGroupsSnapshot,
   writeTasksSnapshot,
 } from './container-runner.js';
+import { runLocalAgent } from './local-runner.js';
 import {
   getAllChats,
   getAllRegisteredGroups,
@@ -48,7 +51,7 @@ let registeredGroups: Record<string, RegisteredGroup> = {};
 let lastAgentTimestamp: Record<string, string> = {};
 let messageLoopRunning = false;
 
-let whatsapp: WhatsAppChannel;
+let whatsapp: WhatsAppChannel | undefined;
 const queue = new GroupQueue();
 
 function loadState(): void {
@@ -165,29 +168,44 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
     }, IDLE_TIMEOUT);
   };
 
-  await whatsapp.setTyping(chatJid, true);
+  // Only set typing indicator if WhatsApp is available
+  if (whatsapp) await whatsapp.setTyping(chatJid, true);
   let hadError = false;
 
   const output = await runAgent(group, prompt, chatJid, async (result) => {
     // Streaming output callback — called for each agent result
+    logger.info({ group: group.name, result }, 'Agent callback received');
+
     if (result.result) {
       const raw = typeof result.result === 'string' ? result.result : JSON.stringify(result.result);
       // Strip <internal>...</internal> blocks — agent uses these for internal reasoning
       const text = raw.replace(/<internal>[\s\S]*?<\/internal>/g, '').trim();
       logger.info({ group: group.name }, `Agent output: ${raw.slice(0, 200)}`);
       if (text) {
-        await whatsapp.sendMessage(chatJid, `${ASSISTANT_NAME}: ${text}`);
+        if (whatsapp) {
+          await whatsapp.sendMessage(chatJid, `${ASSISTANT_NAME}: ${text}`);
+        } else {
+          // LOCAL_MODE: print to console
+          console.log(`\n${ASSISTANT_NAME}: ${text}\n`);
+        }
       }
       // Only reset idle timer on actual results, not session-update markers (result: null)
       resetIdleTimer();
+    } else if (result.status === 'success') {
+      // Agent completed successfully but returned no text result
+      logger.info({ group: group.name }, 'Agent completed (no text result)');
+      if (!whatsapp) {
+        console.log(`\n${ASSISTANT_NAME}: (agent completed successfully)\n`);
+      }
     }
 
     if (result.status === 'error') {
       hadError = true;
+      logger.error({ group: group.name, error: result.error }, 'Agent error');
     }
   });
 
-  await whatsapp.setTyping(chatJid, false);
+  if (whatsapp) await whatsapp.setTyping(chatJid, false);
   if (idleTimer) clearTimeout(idleTimer);
 
   if (output === 'error' || hadError) {
@@ -247,18 +265,37 @@ async function runAgent(
     : undefined;
 
   try {
-    const output = await runContainerAgent(
-      group,
-      {
-        prompt,
-        sessionId,
-        groupFolder: group.folder,
-        chatJid,
-        isMain,
-      },
-      (proc, containerName) => queue.registerProcess(chatJid, proc, containerName, group.folder),
-      wrappedOnOutput,
-    );
+    let output: ContainerOutput;
+
+    if (LOCAL_MODE) {
+      // Local mode: run agent directly without container
+      output = await runLocalAgent(
+        group,
+        {
+          prompt,
+          sessionId,
+          groupFolder: group.folder,
+          chatJid,
+          isMain,
+        },
+        (proc) => queue.registerProcess(chatJid, proc, 'local', group.folder),
+        wrappedOnOutput,
+      );
+    } else {
+      // Container mode: run agent in Apple Container
+      output = await runContainerAgent(
+        group,
+        {
+          prompt,
+          sessionId,
+          groupFolder: group.folder,
+          chatJid,
+          isMain,
+        },
+        (proc, containerName) => queue.registerProcess(chatJid, proc, containerName, group.folder),
+        wrappedOnOutput,
+      );
+    }
 
     if (output.newSessionId) {
       sessions[group.folder] = output.newSessionId;
@@ -268,7 +305,7 @@ async function runAgent(
     if (output.status === 'error') {
       logger.error(
         { group: group.name, error: output.error },
-        'Container agent error',
+        'Agent error',
       );
       return 'error';
     }
@@ -446,7 +483,10 @@ function ensureContainerSystemRunning(): void {
 }
 
 async function main(): Promise<void> {
-  ensureContainerSystemRunning();
+  // Skip container system check in local mode
+  if (!LOCAL_MODE) {
+    ensureContainerSystemRunning();
+  }
   initDatabase();
   logger.info('Database initialized');
   loadState();
@@ -455,11 +495,58 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutdown signal received');
     await queue.shutdown(10000);
-    await whatsapp.disconnect();
+    if (whatsapp) await whatsapp.disconnect();
     process.exit(0);
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
+
+  // LOCAL_MODE: Skip WhatsApp, provide CLI test interface
+  if (LOCAL_MODE) {
+    logger.info('Running in LOCAL_MODE - WhatsApp disabled');
+
+    // Create a default test group if none exists
+    if (Object.keys(registeredGroups).length === 0) {
+      const testGroup: RegisteredGroup = {
+        name: 'Local Test',
+        folder: 'main',
+        trigger: '@Andy',
+        added_at: new Date().toISOString(),
+        requiresTrigger: false,
+      };
+      registerGroup('local@test', testGroup);
+      logger.info('Created default test group "main"');
+    }
+
+    // Start subsystems with no-op sendMessage
+    startSchedulerLoop({
+      registeredGroups: () => registeredGroups,
+      getSessions: () => sessions,
+      queue,
+      onProcess: (groupJid, proc, containerName, groupFolder) => queue.registerProcess(groupJid, proc, containerName, groupFolder),
+      sendMessage: async (jid, rawText) => {
+        const text = rawText;
+        if (text) logger.info({ jid, text: text.slice(0, 100) }, '[LOCAL] Would send message');
+      },
+    });
+    startIpcWatcher({
+      sendMessage: (jid, text) => {
+        logger.info({ jid, text: text.slice(0, 100) }, '[LOCAL] Would send message');
+        return Promise.resolve();
+      },
+      registeredGroups: () => registeredGroups,
+      registerGroup,
+      syncGroupMetadata: () => Promise.resolve(),
+      getAvailableGroups,
+      writeGroupsSnapshot: (gf, im, ag, rj) => writeGroupsSnapshot(gf, im, ag, rj),
+    });
+    queue.setProcessMessagesFn(processGroupMessages);
+    recoverPendingMessages();
+
+    // CLI test interface
+    startLocalCli();
+    return;
+  }
 
   // Create WhatsApp channel
   whatsapp = new WhatsAppChannel({
@@ -478,21 +565,66 @@ async function main(): Promise<void> {
     queue,
     onProcess: (groupJid, proc, containerName, groupFolder) => queue.registerProcess(groupJid, proc, containerName, groupFolder),
     sendMessage: async (jid, rawText) => {
-      const text = formatOutbound(whatsapp, rawText);
-      if (text) await whatsapp.sendMessage(jid, text);
+      const text = formatOutbound(whatsapp!, rawText);
+      if (text) await whatsapp!.sendMessage(jid, text);
     },
   });
   startIpcWatcher({
-    sendMessage: (jid, text) => whatsapp.sendMessage(jid, text),
+    sendMessage: (jid, text) => whatsapp!.sendMessage(jid, text),
     registeredGroups: () => registeredGroups,
     registerGroup,
-    syncGroupMetadata: (force) => whatsapp.syncGroupMetadata(force),
+    syncGroupMetadata: (force) => whatsapp!.syncGroupMetadata(force),
     getAvailableGroups,
     writeGroupsSnapshot: (gf, im, ag, rj) => writeGroupsSnapshot(gf, im, ag, rj),
   });
   queue.setProcessMessagesFn(processGroupMessages);
   recoverPendingMessages();
   startMessageLoop();
+}
+
+/**
+ * CLI interface for LOCAL_MODE testing
+ */
+function startLocalCli(): void {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+
+  logger.info('Local CLI ready. Type messages to test the agent. Ctrl+C to exit.');
+
+  rl.on('line', async (input: string) => {
+    const line = input.trim();
+    if (!line) return;
+
+    // Get the first registered group
+    const [chatJid] = Object.keys(registeredGroups);
+    const group = registeredGroups[chatJid];
+    if (!group) {
+      logger.warn('No registered group found');
+      return;
+    }
+
+    const timestamp = new Date().toISOString();
+
+    // Create chat record first (required for foreign key)
+    storeChatMetadata(chatJid, timestamp, group.name);
+
+    // Store as a mock message
+    const mockMsg: NewMessage = {
+      id: `local-${Date.now()}`,
+      chat_jid: chatJid,
+      sender: 'local@user',
+      sender_name: 'LocalUser',
+      content: line,
+      timestamp,
+      is_from_me: false,
+    };
+    storeMessage(mockMsg);
+
+    // Trigger processing
+    queue.enqueueMessageCheck(chatJid);
+  });
 }
 
 // Guard: only run when executed directly, not when imported by tests

@@ -53,9 +53,21 @@ interface SDKUserMessage {
   session_id: string;
 }
 
-const IPC_INPUT_DIR = '/workspace/ipc/input';
+// Support local mode paths via environment variables
+const IPC_INPUT_DIR = process.env.NANOCLAW_DATA_DIR
+  ? path.join(process.env.NANOCLAW_DATA_DIR, 'ipc', process.env.NANOCLAW_GROUP_FOLDER || '', 'input')
+  : '/workspace/ipc/input';
 const IPC_INPUT_CLOSE_SENTINEL = path.join(IPC_INPUT_DIR, '_close');
 const IPC_POLL_MS = 500;
+
+// Determine if running in local mode (host machine without container)
+const IS_LOCAL_MODE = !!process.env.NANOCLAW_DATA_DIR;
+
+// Paths that differ between container and local mode
+const GROUP_DIR = IS_LOCAL_MODE && process.env.NANOCLAW_GROUPS_DIR
+  ? path.join(process.env.NANOCLAW_GROUPS_DIR, process.env.NANOCLAW_GROUP_FOLDER || 'main')
+  : '/workspace/group';
+const CONVERSATIONS_DIR = path.join(GROUP_DIR, 'conversations');
 
 /**
  * Push-based async iterable for streaming user messages to the SDK.
@@ -164,7 +176,7 @@ function createPreCompactHook(): HookCallback {
       const summary = getSessionSummary(sessionId, transcriptPath);
       const name = summary ? sanitizeFilename(summary) : generateFallbackName();
 
-      const conversationsDir = '/workspace/group/conversations';
+      const conversationsDir = CONVERSATIONS_DIR;
       fs.mkdirSync(conversationsDir, { recursive: true });
 
       const date = new Date().toISOString().split('T')[0];
@@ -323,6 +335,50 @@ function waitForIpcMessage(): Promise<string | null> {
 }
 
 /**
+ * Load knowledge from the layered knowledge system.
+ * Combines base knowledge with domain-specific knowledge.
+ */
+function loadKnowledgePrompt(): string | undefined {
+  const parts: string[] = [];
+
+  // Base knowledge - support local mode paths
+  const knowledgeDir = process.env.NANOCLAW_KNOWLEDGE_DIR || '/workspace/knowledge';
+  const basePath = path.join(knowledgeDir, 'base', 'CLAUDE.md');
+  if (fs.existsSync(basePath)) {
+    parts.push(fs.readFileSync(basePath, 'utf-8'));
+  }
+
+  // Domain knowledge - support local mode paths
+  const activeDomain = process.env.NANOCLAW_ACTIVE_DOMAIN || 'clinical-stats';
+  const domainPath = path.join(knowledgeDir, 'domains', activeDomain, 'CLAUDE.md');
+  if (fs.existsSync(domainPath)) {
+    parts.push('\n\n---\n\n# Domain-Specific Knowledge\n\n' + fs.readFileSync(domainPath, 'utf-8'));
+  }
+
+  return parts.length > 0 ? parts.join('\n') : undefined;
+}
+
+/**
+ * Combine multiple system prompt parts into one.
+ */
+function combineSystemPrompts(
+  globalClaudeMd: string | undefined,
+  knowledgePrompt: string | undefined,
+): string | undefined {
+  const parts: string[] = [];
+
+  if (globalClaudeMd) {
+    parts.push(globalClaudeMd);
+  }
+
+  if (knowledgePrompt) {
+    parts.push(knowledgePrompt);
+  }
+
+  return parts.length > 0 ? parts.join('\n\n---\n\n') : undefined;
+}
+
+/**
  * Run a single query and stream results via writeOutput.
  * Uses MessageStream (AsyncIterable) to keep isSingleUserTurn=false,
  * allowing agent teams subagents to run to completion.
@@ -365,20 +421,29 @@ async function runQuery(
   let resultCount = 0;
 
   // Load global CLAUDE.md as additional system context (shared across all groups)
-  const globalClaudeMdPath = '/workspace/global/CLAUDE.md';
+  // Support local mode paths via environment variables
+  const globalClaudeMdPath = process.env.NANOCLAW_GROUPS_DIR
+    ? path.join(process.env.NANOCLAW_GROUPS_DIR, 'global', 'CLAUDE.md')
+    : '/workspace/global/CLAUDE.md';
   let globalClaudeMd: string | undefined;
   if (!containerInput.isMain && fs.existsSync(globalClaudeMdPath)) {
     globalClaudeMd = fs.readFileSync(globalClaudeMdPath, 'utf-8');
   }
 
+  // Load knowledge from layered system (base + domain)
+  const knowledgePrompt = loadKnowledgePrompt();
+
+  // Combine global CLAUDE.md with knowledge prompt
+  const combinedSystemPrompt = combineSystemPrompts(globalClaudeMd, knowledgePrompt);
+
   for await (const message of query({
     prompt: stream,
     options: {
-      cwd: '/workspace/group',
+      cwd: GROUP_DIR,
       resume: sessionId,
       resumeSessionAt: resumeAt,
-      systemPrompt: globalClaudeMd
-        ? { type: 'preset' as const, preset: 'claude_code' as const, append: globalClaudeMd }
+      systemPrompt: combinedSystemPrompt
+        ? { type: 'preset' as const, preset: 'claude_code' as const, append: combinedSystemPrompt }
         : undefined,
       allowedTools: [
         'Bash',

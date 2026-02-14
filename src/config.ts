@@ -1,6 +1,7 @@
 import path from 'path';
 
 export const ASSISTANT_NAME = process.env.ASSISTANT_NAME || 'Andy';
+export const LOCAL_MODE = process.env.LOCAL_MODE === 'true';
 export const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 export const TELEGRAM_ONLY = process.env.TELEGRAM_ONLY === 'true';
 export const TELEGRAM_BOT_POOL = (process.env.TELEGRAM_BOT_POOL || '')
@@ -24,6 +25,8 @@ export const MOUNT_ALLOWLIST_PATH = path.join(
 export const STORE_DIR = path.resolve(PROJECT_ROOT, 'store');
 export const GROUPS_DIR = path.resolve(PROJECT_ROOT, 'groups');
 export const DATA_DIR = path.resolve(PROJECT_ROOT, 'data');
+export const KNOWLEDGE_DIR = path.resolve(PROJECT_ROOT, 'knowledge');
+export const KNOWLEDGE_CONFIG_PATH = path.join(KNOWLEDGE_DIR, 'config.yaml');
 export const MAIN_GROUP_FOLDER = 'main';
 
 export const CONTAINER_IMAGE =
@@ -59,3 +62,23 @@ export const TRIGGER_PATTERN = new RegExp(
 // Uses system timezone by default
 export const TIMEZONE =
   process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+import fs from 'fs';
+
+/**
+ * Get the active domain from knowledge/config.yaml
+ * Returns 'clinical-stats' as default if config doesn't exist or can't be parsed
+ */
+export function getActiveDomain(): string {
+  try {
+    if (!fs.existsSync(KNOWLEDGE_CONFIG_PATH)) {
+      return 'clinical-stats';
+    }
+    const content = fs.readFileSync(KNOWLEDGE_CONFIG_PATH, 'utf-8');
+    // Simple yaml parsing for active_domain field
+    const match = content.match(/^active_domain:\s*['"]?([^'"\n]+)['"]?/m);
+    return match ? match[1].trim() : 'clinical-stats';
+  } catch {
+    return 'clinical-stats';
+  }
+}

@@ -12,10 +12,13 @@ import {
   CONTAINER_MAX_OUTPUT_SIZE,
   CONTAINER_TIMEOUT,
   DATA_DIR,
+  getActiveDomain,
   GROUPS_DIR,
+  KNOWLEDGE_DIR,
 } from './config.js';
 import { logger } from './logger.js';
 import { validateAdditionalMounts } from './mount-security.js';
+import { getSkillPaths } from './skills-registry.js';
 import { RegisteredGroup } from './types.js';
 
 // Sentinel markers for robust output parsing (must match agent-runner)
@@ -52,6 +55,37 @@ interface VolumeMount {
   hostPath: string;
   containerPath: string;
   readonly: boolean;
+}
+
+/**
+ * Build knowledge base mounts for the container.
+ * Mounts base knowledge (always) and the active domain knowledge.
+ */
+function buildKnowledgeMounts(): VolumeMount[] {
+  const mounts: VolumeMount[] = [];
+
+  // Mount base knowledge (always)
+  const basePath = path.join(KNOWLEDGE_DIR, 'base');
+  if (fs.existsSync(basePath)) {
+    mounts.push({
+      hostPath: basePath,
+      containerPath: '/workspace/knowledge/base',
+      readonly: true,
+    });
+  }
+
+  // Mount active domain knowledge
+  const activeDomain = getActiveDomain();
+  const domainPath = path.join(KNOWLEDGE_DIR, 'domains', activeDomain);
+  if (fs.existsSync(domainPath)) {
+    mounts.push({
+      hostPath: domainPath,
+      containerPath: '/workspace/knowledge/domain',
+      readonly: true,
+    });
+  }
+
+  return mounts;
 }
 
 function buildVolumeMounts(
@@ -125,19 +159,37 @@ function buildVolumeMounts(
   // Sync skills from container/skills/ into each group's .claude/skills/
   const skillsSrc = path.join(process.cwd(), 'container', 'skills');
   const skillsDst = path.join(groupSessionsDir, 'skills');
-  if (fs.existsSync(skillsSrc)) {
-    for (const skillDir of fs.readdirSync(skillsSrc)) {
-      const srcDir = path.join(skillsSrc, skillDir);
-      if (!fs.statSync(srcDir).isDirectory()) continue;
-      const dstDir = path.join(skillsDst, skillDir);
-      fs.mkdirSync(dstDir, { recursive: true });
-      for (const file of fs.readdirSync(srcDir)) {
-        const srcFile = path.join(srcDir, file);
-        const dstFile = path.join(dstDir, file);
+
+  // Helper to copy skills from a source directory
+  const copySkills = (srcDir: string, dstDir: string): void => {
+    if (!fs.existsSync(srcDir)) return;
+    for (const skillDir of fs.readdirSync(srcDir)) {
+      const srcSkillDir = path.join(srcDir, skillDir);
+      if (!fs.statSync(srcSkillDir).isDirectory()) continue;
+      const dstSkillDir = path.join(dstDir, skillDir);
+      fs.mkdirSync(dstSkillDir, { recursive: true });
+      for (const file of fs.readdirSync(srcSkillDir)) {
+        const srcFile = path.join(srcSkillDir, file);
+        const dstFile = path.join(dstSkillDir, file);
         fs.copyFileSync(srcFile, dstFile);
       }
     }
+  };
+
+  // Copy container/skills (general skills like agent-browser)
+  if (fs.existsSync(skillsSrc)) {
+    copySkills(skillsSrc, skillsDst);
   }
+
+  // Copy knowledge-based skills (base + domain)
+  const knowledgeSkillPaths = getSkillPaths();
+  if (knowledgeSkillPaths.base) {
+    copySkills(knowledgeSkillPaths.base, skillsDst);
+  }
+  if (knowledgeSkillPaths.domain) {
+    copySkills(knowledgeSkillPaths.domain, skillsDst);
+  }
+
   mounts.push({
     hostPath: groupSessionsDir,
     containerPath: '/home/node/.claude',
@@ -191,6 +243,10 @@ function buildVolumeMounts(
     containerPath: '/app/src',
     readonly: true,
   });
+
+  // Knowledge base mounts (base + active domain)
+  const knowledgeMounts = buildKnowledgeMounts();
+  mounts.push(...knowledgeMounts);
 
   // Additional mounts validated against external allowlist (tamper-proof from containers)
   if (group.containerConfig?.additionalMounts) {
