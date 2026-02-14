@@ -1,230 +1,239 @@
+# Digital Stat Prog (DSP)
+
 <p align="center">
-  <img src="assets/nanoclaw-logo.png" alt="NanoClaw" width="400">
+  <img src="assets/nanoclaw-logo.png" alt="Digital Stat Prog" width="400">
 </p>
 
 <p align="center">
-  My personal Claude assistant that runs securely in containers. Lightweight and built to be understood and customized for your own needs.
+  专注于临床统计编程的 AI 助手。基于 Claude Agent SDK 构建，运行在隔离的容器中，保护您的数据隐私。
 </p>
 
 <p align="center">
   <a href="https://discord.gg/VGWXrf8x"><img src="https://img.shields.io/discord/1470188214710046894?label=Discord&logo=discord&v=2" alt="Discord"></a>
 </p>
 
-**New:** First AI assistant to support [Agent Swarms](https://code.claude.com/docs/en/agent-teams). Spin up teams of agents that collaborate in your chat.
+## 什么是 Digital Stat Prog?
 
-## Why I Built This
+Digital Stat Prog (DSP) 是一个专注于**临床统计编程**的 AI 助手。它能够：
 
-[OpenClaw](https://github.com/openclaw/openclaw) is an impressive project with a great vision. But I can't sleep well running software I don't understand with access to my life. OpenClaw has 52+ modules, 8 config management files, 45+ dependencies, and abstractions for 15 channel providers. Security is application-level (allowlists, pairing codes) rather than OS isolation. Everything runs in one Node process with shared memory.
+- 📊 **统计分析** - 执行 R、Python、SAS 等统计分析
+- 📋 **CDISC 标准** - 生成符合 CDISC 标准的临床数据
+- 🏥 **临床数据管理** - 处理临床试验数据 (SDTM/ADaM)
+- 📈 **可视化** - 创建专业的统计图表和报告
+- 🔬 **研究设计** - 协助研究方案设计和统计方法选择
 
-NanoClaw gives you the same core functionality in a codebase you can understand in 8 minutes. One process. A handful of files. Agents run in actual Linux containers with filesystem isolation, not behind permission checks.
+## 核心功能
 
-## Quick Start (Apple Silicon Mac)
+- **WhatsApp I/O** - 通过手机 WhatsApp 发送消息与 AI 助手交互
+- **隔离的群组环境** - 每个群组有独立的 `CLAUDE.md` 记忆、文件系统和容器沙箱
+- **主控制通道** - 您的私人频道用于管理所有群组
+- **定时任务** - 自动执行重复性统计任务并返回结果
+- **Web 访问** - 搜索和获取最新临床统计资讯
+- **容器隔离** - Apple Container (macOS) 或 Docker (Linux) 中运行的代理
 
-```bash
-git clone https://github.com/gavrielc/nanoclaw.git
-cd nanoclaw
-claude
-```
+## 快速开始
 
-Then run `/setup`. Claude Code handles everything: dependencies, authentication, container setup, service configuration.
+### 前置要求
 
-## Quick Start (Intel Mac / Linux / Testing)
+| 组件 | 要求 |
+|------|------|
+| Node.js | 20+ |
+| Claude Code | [下载](https://claude.ai/download) |
+| Apple Silicon Mac | 推荐 (使用 Apple Container) |
+| Intel Mac / Linux | 使用 LOCAL_MODE 或 Docker |
 
-If you're using an Intel Mac or want to test without Apple Container, use **LOCAL_MODE**:
-
-```bash
-git clone https://github.com/gavrielc/nanoclaw.git
-cd nanoclaw
-npm install
-
-# Create .env file with API key
-echo "ANTHROPIC_API_KEY=sk-ant-your-key-here" > .env
-
-# Run in local mode (no container)
-LOCAL_MODE=true npm run dev
-```
-
-Then type messages directly in the terminal to test the agent.
-
----
-
-## Detailed Setup Guide
-
-### Prerequisites
-
-| Requirement | Description |
-|-------------|-------------|
-| Node.js 20+ | [Download](https://nodejs.org/) |
-| Claude Code | [Download](https://claude.ai/download) |
-| Apple Silicon Mac (for container mode) | Apple Container will be installed automatically |
-| Intel Mac / Linux (for local mode) | Docker Desktop or LOCAL_MODE |
-
-### Step 1: Clone and Install
+### 安装步骤
 
 ```bash
-git clone https://github.com/gavrielc/nanoclaw.git
-cd nanoclaw
+# 1. 克隆项目
+git clone https://github.com/Teninq/digital-stat-prog.git
+cd digital-stat-prog
+
+# 2. 安装依赖
 npm install
 ```
 
-### Step 2: Configure API Key
+### 配置 API 密钥
 
-NanoClaw uses Claude API for AI capabilities. You need an Anthropic API key.
+DSP 支持 **OpenRouter** 和 **Anthropic** 两种 API 提供商。
 
-**Option A: Environment Variable**
+#### 选项 A: OpenRouter (推荐)
 
-```bash
-# Add to your shell profile (~/.zshrc or ~/.bashrc)
-export ANTHROPIC_API_KEY="sk-ant-your-api-key-here"
-```
-
-**Option B: .env File**
-
-Create a `.env` file in the project root:
+[OpenRouter](https://openrouter.ai/) 提供更便宜的价格和更多模型选择。
 
 ```bash
-echo "ANTHROPIC_API_KEY=sk-ant-your-api-key-here" > .env
+# 创建 .env 文件
+cat > .env << 'EOF'
+# OpenRouter 配置 (推荐)
+OPENROUTER_API_KEY=your-openrouter-api-key
+OPENROUTER_MODEL=anthropic/claude-3.5-sonnet
+API_PROVIDER=openrouter
+EOF
 ```
 
-**Option C: Interactive Setup**
+可用的 OpenRouter 模型:
+- `anthropic/claude-3.5-sonnet` (推荐)
+- `anthropic/claude-3-opus`
+- `google/gemini-2.0-flash-001`
+- `meta-llama/llama-3.1-405b-instruct`
 
-Run `/setup` and Claude Code will guide you through authentication.
-
-### Step 3: WhatsApp Authentication
-
-Run the setup skill for WhatsApp authentication:
+#### 选项 B: Anthropic API
 
 ```bash
-npx tsx -e "import './src/skills.js';"
-# Then use the /setup skill via Claude Code
+# Anthropic 配置
+cat > .env << 'EOF'
+ANTHROPIC_API_KEY=sk-ant-your-api-key-here
+API_PROVIDER=anthropic
+EOF
 ```
 
-Or manually:
+### 启动服务
 
-1. Run `npm run dev`
-2. Scan the QR code with your WhatsApp phone
-3. Authentication credentials are saved in `store/`
-
-### Step 4: Start the Service
-
-**Container Mode (Apple Silicon Mac):**
+**容器模式 (Apple Silicon Mac):**
 
 ```bash
 npm run dev
 ```
 
-**Local Mode (Intel Mac / Linux / Testing):**
+**本地模式 (Intel Mac / Linux / 测试):**
 
 ```bash
 LOCAL_MODE=true npm run dev
 ```
 
-**As a Background Service (macOS):**
+**使用 WhatsApp:**
+
+1. 运行上述命令
+2. 用手机扫描终端显示的 QR 码
+3. 开始与 `@DSP` 发送消息
+
+## 使用示例
+
+与 AI 助手对话时使用触发词 (默认: `@DSP`):
+
+```
+@DSP 用 R 语言做一个两组独立样本 t 检验的可视化
+@DSP 生成符合 CDISC SDTM 标准的 DM 域数据
+@DSP 每周一早上 9 点发送上周的临床试验数据汇总
+@DSP 解释什么是 Kaplan-Meier 曲线
+```
+
+从主群组 (私人频道) 可以管理所有群组和任务:
+
+```
+@DSP 列出所有定时任务
+@DSP 暂停周报任务
+@DSP 加入临床数据分析群组
+```
+
+## 本地模式 (LOCAL_MODE)
+
+适用于:
+- Intel Mac 用户
+- Linux 服务器
+- 开发测试
 
 ```bash
-# Install launch agent
-launchctl load ~/Library/LaunchAgents/com.nanoclaw.plist
-
-# Check status
-launchctl list | grep nanoclaw
+# 环境变量方式
+export OPENROUTER_API_KEY="your-key"
+export API_PROVIDER=openrouter
+LOCAL_MODE=true npm run dev
 ```
 
----
-
-## Configuration
-
-### Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `ANTHROPIC_API_KEY` | Yes | Your Anthropic API key |
-| `LOCAL_MODE` | No | Set to `true` to run without containers |
-| `ASSISTANT_NAME` | No | Trigger name (default: `Andy`) |
-| `TELEGRAM_BOT_TOKEN` | No | For Telegram integration |
-| `CONTAINER_TIMEOUT` | No | Agent timeout in ms (default: 1800000) |
-| `MAX_CONCURRENT_CONTAINERS` | No | Max parallel agents (default: 5) |
-
-### Directory Structure
-
-```
-nanoclaw/
-├── store/              # Runtime data (credentials, sessions)
-│   └── messages.db     # SQLite database
-├── groups/             # Per-group directories
-│   └── main/          # Main group (your private chat)
-│       └── CLAUDE.md  # Group memory
-├── knowledge/          # Knowledge base
-│   ├── base/         # Base knowledge
-│   └── domains/      # Domain-specific knowledge
-├── data/              # Session & IPC data
-│   ├── sessions/     # Claude session data
-│   └── ipc/         # Inter-process communication
-└── container/         # Agent container definition
-```
-
-### Per-Group Configuration
-
-Each group has its own directory in `groups/{folder}/` with:
-
-- `CLAUDE.md` - Group-specific memory and instructions
-- `logs/` - Conversation logs
-
-To add a new group, simply mention it in your main chat and the assistant will guide you through registration.
-
----
-
-## Deployment
-
-### Local Development
+或使用 `.env` 文件:
 
 ```bash
-# Install dependencies
+OPENROUTER_API_KEY=your-key
+API_PROVIDER=openrouter
+LOCAL_MODE=true npm run dev
+```
+
+## 项目结构
+
+```
+digital-stat-prog/
+├── store/              # 运行时数据 (凭证、会话)
+│   └── messages.db     # SQLite 数据库
+├── groups/             # 群组目录
+│   └── main/          # 主群组 (您的私人频道)
+│       └── CLAUDE.md  # 群组记忆
+├── knowledge/          # 知识库
+│   ├── base/         # 基础知识
+│   └── domains/      # 领域知识 (临床统计)
+├── data/              # 会话和 IPC 数据
+│   ├── sessions/     # Claude 会话数据
+│   └── ipc/         # 进程间通信
+└── container/         # 代理容器定义
+```
+
+## 群组配置
+
+每个群组在 `groups/{folder}/` 目录下有自己的配置:
+
+- `CLAUDE.md` - 群组特定的记忆和指令
+- `logs/` - 对话日志
+
+要添加新群组，只需在主群组中提及，AI 会引导您完成注册。
+
+## 环境变量
+
+| 变量 | 必需 | 描述 |
+|------|------|------|
+| `OPENROUTER_API_KEY` | 是* | OpenRouter API 密钥 |
+| `ANTHROPIC_API_KEY` | 是* | Anthropic API 密钥 (二选一) |
+| `API_PROVIDER` | 否 | `openrouter` 或 `anthropic` (默认: openrouter) |
+| `OPENROUTER_MODEL` | 否 | OpenRouter 模型 (默认: anthropic/claude-3.5-sonnet) |
+| `LOCAL_MODE` | 否 | 设置为 `true` 以无容器模式运行 |
+| `ASSISTANT_NAME` | 否 | 触发词 (默认: DSP) |
+
+## 部署
+
+### 本地开发
+
+```bash
+# 安装依赖
 npm install
 
-# Run with hot reload
+# 热重载运行
 npm run dev
 
-# Build TypeScript
+# 构建 TypeScript
 npm run build
 ```
 
-### Production Deployment
+### 生产部署 (Linux 服务器)
 
-#### Option 1: Home Server (Linux)
-
-1. Install Docker:
+1. 安装 Docker:
    ```bash
    curl -fsSL https://get.docker.com | sh
    sudo usermod -aG docker $USER
    ```
 
-2. Install Node.js 20+:
+2. 安装 Node.js 20+:
    ```bash
    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
    sudo apt-get install -y nodejs
    ```
 
-3. Clone and configure:
+3. 克隆并配置:
    ```bash
-   git clone https://github.com/gavrielc/nanoclaw.git
-   cd nanoclaw
+   git clone https://github.com/Teninq/digital-stat-prog.git
+   cd digital-stat-prog
    npm install
-   echo "ANTHROPIC_API_KEY=your-key" > .env
+   echo "OPENROUTER_API_KEY=your-key" > .env
    ```
 
-4. Run in Docker mode (set up via `/setup` skill)
-
-5. Use systemd for auto-start:
+4. 使用 systemd:
    ```bash
-   sudo tee /etc/systemd/system/nanoclaw.service > /dev/null <<EOF
+   sudo tee /etc/systemd/system/dsp.service > /dev/null <<EOF
    [Unit]
-   Description=NanoClaw
+   Description=Digital Stat Prog
    After=network.target
 
    [Service]
    Type=simple
    User=$USER
-   WorkingDirectory=/path/to/nanoclaw
+   WorkingDirectory=/path/to/digital-stat-prog
    ExecStart=/usr/bin/npm run dev
    Restart=always
 
@@ -233,262 +242,76 @@ npm run build
    EOF
 
    sudo systemctl daemon-reload
-   sudo systemctl enable nanoclaw
-   sudo systemctl start nanoclaw
+   sudo systemctl enable dsp
+   sudo systemctl start dsp
    ```
 
-#### Option 2: Cloud Server (VPS)
-
-For 24/7 operation on a cloud VPS:
-
-1. **VPS Requirements:**
-   - 2+ CPU cores
-   - 4GB+ RAM
-   - Docker support (most VPS providers)
-
-2. **Deploy with Docker:**
-   ```bash
-   # On your VPS
-   git clone https://github.com/gavrielc/nanoclaw.git
-   cd nanoclaw
-
-   # Build the container
-   ./container/build.sh
-
-   # Run with environment variables
-   docker run -d \
-     --name nanoclaw \
-     -v $(pwd)/store:/app/store \
-     -v $(pwd)/groups:/app/groups \
-     -v $(pwd)/data:/app/data \
-     -e ANTHROPIC_API_KEY=your-key \
-     nanoclaw-agent:latest
-   ```
-
-3. **Expose WhatsApp:** You'll need to use WhatsApp Web which requires browser access. Consider using a headless browser service or a separate VM for WhatsApp authentication.
-
-#### Option 3: Always-On Mac (Home Lab)
-
-For macOS users who want always-on operation:
-
-1. **LaunchAgent for auto-start:**
-   ```bash
-   mkdir -p ~/Library/LaunchAgents
-   cat > ~/Library/LaunchAgents/com.nanoclaw.plist <<EOF
-   <?xml version="1.0" encoding="UTF-8"?>
-   <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-   <plist version="1.0">
-   <dict>
-       <key>Label</key>
-       <string>com.nanoclaw</string>
-       <key>ProgramArguments</key>
-       <array>
-           <string>/path/to/nanoclaw/node_modules/.bin/tsx</string>
-           <string>/path/to/nanoclaw/src/index.ts</string>
-       </array>
-       <key>WorkingDirectory</key>
-       <string>/path/to/nanoclaw</string>
-       <key>EnvironmentVariables</key>
-       <dict>
-           <key>ANTHROPIC_API_KEY</key>
-           <string>your-api-key</string>
-       </dict>
-       <key>RunAtLoad</key>
-       <true/>
-       <key>KeepAlive</key>
-       <true/>
-   </dict>
-   </plist>
-   EOF
-
-   launchctl load ~/Library/LaunchAgents/com.nanoclaw.plist
-   ```
-
-2. **Keep Mac awake:** Use `pmsl noidle` or Energy Saver settings
-
-### Network Considerations
-
-- **WhatsApp Web:** Requires stable connection to WhatsApp servers. Use a VPN if in a restricted region.
-- **Public exposure:** Don't expose NanoClaw directly to the internet. Use a secure tunnel if needed.
-- **Firewall:** Only allow necessary ports if running services.
-
-### Backup
-
-Regularly backup:
+### macOS 后台服务
 
 ```bash
-# Backup essential data
-tar -czf nanoclaw-backup-$(date +%Y%m%d).tar.gz \
+mkdir -p ~/Library/LaunchAgents
+cat > ~/Library/LaunchAgents/com.dsp.plist <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.dsp</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/path/to/digital-stat-prog/node_modules/.bin/tsx</string>
+        <string>/path/to/digital-stat-prog/src/index.ts</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/path/to/digital-stat-prog</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>OPENROUTER_API_KEY</key>
+        <string>your-api-key</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+</dict>
+</plist>
+EOF
+
+launchctl load ~/Library/LaunchAgents/com.dsp.plist
+```
+
+## 备份
+
+定期备份以下内容:
+
+```bash
+tar -czf dsp-backup-$(date +%Y%m%d).tar.gz \
   store/ \
   groups/ \
   data/sessions/ \
   .env
 ```
 
-## Philosophy
+## 常见问题
 
-**Small enough to understand.** One process, a few source files. No microservices, no message queues, no abstraction layers. Have Claude Code walk you through it.
+### 为什么选择 OpenRouter?
 
-**Secure by isolation.** Agents run in Linux containers (Apple Container on macOS, or Docker). They can only see what's explicitly mounted. Bash access is safe because commands run inside the container, not on your host.
+OpenRouter 提供:
+- 更低的 API 成本
+- 多个模型选择
+- 统一的 API 接口
 
-**Built for one user.** This isn't a framework. It's working software that fits my exact needs. You fork it and have Claude Code make it match your exact needs.
+### DSP 与其他临床统计工具的区别?
 
-**Customization = code changes.** No configuration sprawl. Want different behavior? Modify the code. The codebase is small enough that this is safe.
+DSP 是您个人的 AI 统计助手，可以:
+- 理解您的项目上下文
+- 学习您的分析风格
+- 执行代码并返回结果
 
-**AI-native.** No installation wizard; Claude Code guides setup. No monitoring dashboard; ask Claude what's happening. No debugging tools; describe the problem, Claude fixes it.
+### 安全吗?
 
-**Skills over features.** Contributors shouldn't add features (e.g. support for Telegram) to the codebase. Instead, they contribute [claude code skills](https://code.claude.com/docs/en/skills) like `/add-telegram` that transform your fork. You end up with clean code that does exactly what you need.
+代理运行在容器中，而不是应用程序级权限检查背后。它们只能访问明确挂载的目录。
 
-**Best harness, best model.** This runs on Claude Agent SDK, which means you're running Claude Code directly. The harness matters. A bad harness makes even smart models seem dumb, a good harness gives them superpowers. Claude Code is (IMO) the best harness available.
-
-## What It Supports
-
-- **WhatsApp I/O** - Message Claude from your phone
-- **Isolated group context** - Each group has its own `CLAUDE.md` memory, isolated filesystem, and runs in its own container sandbox with only that filesystem mounted
-- **Main channel** - Your private channel (self-chat) for admin control; every other group is completely isolated
-- **Scheduled tasks** - Recurring jobs that run Claude and can message you back
-- **Web access** - Search and fetch content
-- **Container isolation** - Agents sandboxed in Apple Container (macOS) or Docker (macOS/Linux)
-- **Agent Swarms** - Spin up teams of specialized agents that collaborate on complex tasks (first personal AI assistant to support this)
-- **Optional integrations** - Add Gmail (`/add-gmail`) and more via skills
-- **LOCAL_MODE** - Run directly on host (Intel Mac, Linux, testing without containers)
-
-## Usage
-
-Talk to your assistant with the trigger word (default: `@Andy`):
-
-```
-@Andy send an overview of the sales pipeline every weekday morning at 9am (has access to my Obsidian vault folder)
-@Andy review the git history for the past week each Friday and update the README if there's drift
-@Andy every Monday at 8am, compile news on AI developments from Hacker News and TechCrunch and message me a briefing
-```
-
-From the main channel (your self-chat), you can manage groups and tasks:
-```
-@Andy list all scheduled tasks across groups
-@Andy pause the Monday briefing task
-@Andy join the Family Chat group
-```
-
-## Customizing
-
-There are no configuration files to learn. Just tell Claude Code what you want:
-
-- "Change the trigger word to @Bob"
-- "Remember in the future to make responses shorter and more direct"
-- "Add a custom greeting when I say good morning"
-- "Store conversation summaries weekly"
-
-Or run `/customize` for guided changes.
-
-The codebase is small enough that Claude can safely modify it.
-
-## Contributing
-
-**Don't add features. Add skills.**
-
-If you want to add Telegram support, don't create a PR that adds Telegram alongside WhatsApp. Instead, contribute a skill file (`.claude/skills/add-telegram/SKILL.md`) that teaches Claude Code how to transform a NanoClaw installation to use Telegram.
-
-Users then run `/add-telegram` on their fork and get clean code that does exactly what they need, not a bloated system trying to support every use case.
-
-### RFS (Request for Skills)
-
-Skills we'd love to see:
-
-**Communication Channels**
-- `/add-telegram` - Add Telegram as channel. Should give the user option to replace WhatsApp or add as additional channel. Also should be possible to add it as a control channel (where it can trigger actions) or just a channel that can be used in actions triggered elsewhere
-- `/add-slack` - Add Slack
-- `/add-discord` - Add Discord
-
-**Platform Support**
-- `/setup-windows` - Windows via WSL2 + Docker
-
-**Session Management**
-- `/add-clear` - Add a `/clear` command that compacts the conversation (summarizes context while preserving critical information in the same session). Requires figuring out how to trigger compaction programmatically via the Claude Agent SDK.
-
-## Requirements
-
-### Container Mode (Apple Silicon Mac - Recommended)
-
-- macOS (Apple Silicon)
-- Node.js 20+
-- [Claude Code](https://claude.ai/download)
-- [Apple Container](https://github.com/apple/container) (installed automatically during setup)
-
-### Local Mode (Intel Mac / Linux / Testing)
-
-- macOS or Linux
-- Node.js 20+
-- No container required (runs directly on host)
-
-### Production Mode (Linux Server)
-
-- Linux (Ubuntu 20.04+ recommended)
-- Node.js 20+
-- Docker
-- 4GB+ RAM recommended
-
-## Architecture
-
-```
-WhatsApp (baileys) --> SQLite --> Polling loop --> Container (Claude Agent SDK) --> Response
-```
-
-Single Node.js process. Agents execute in isolated Linux containers with mounted directories. Per-group message queue with concurrency control. IPC via filesystem.
-
-Key files:
-- `src/index.ts` - Orchestrator: state, message loop, agent invocation
-- `src/channels/whatsapp.ts` - WhatsApp connection, auth, send/receive
-- `src/ipc.ts` - IPC watcher and task processing
-- `src/router.ts` - Message formatting and outbound routing
-- `src/group-queue.ts` - Per-group queue with global concurrency limit
-- `src/container-runner.ts` - Spawns streaming agent containers
-- `src/task-scheduler.ts` - Runs scheduled tasks
-- `src/db.ts` - SQLite operations (messages, groups, sessions, state)
-- `groups/*/CLAUDE.md` - Per-group memory
-
-## FAQ
-
-**Why WhatsApp and not Telegram/Signal/etc?**
-
-Because I use WhatsApp. Fork it and run a skill to change it. That's the whole point.
-
-**Why Apple Container instead of Docker?**
-
-On macOS, Apple Container is lightweight, fast, and optimized for Apple silicon. But Docker is also fully supported—during `/setup`, you can choose which runtime to use. On Linux, Docker is used automatically.
-
-**Can I run this on Linux?**
-
-Yes. Run `/setup` and it will automatically configure Docker as the container runtime. Thanks to [@dotsetgreg](https://github.com/dotsetgreg) for contributing the `/convert-to-docker` skill.
-
-**Is this secure?**
-
-Agents run in containers, not behind application-level permission checks. They can only access explicitly mounted directories. You should still review what you're running, but the codebase is small enough that you actually can. See [docs/SECURITY.md](docs/SECURITY.md) for the full security model.
-
-**Why no configuration files?**
-
-We don't want configuration sprawl. Every user should customize it to so that the code matches exactly what they want rather than configuring a generic system. If you like having config files, tell Claude to add them.
-
-**How do I debug issues?**
-
-Ask Claude Code. "Why isn't the scheduler running?" "What's in the recent logs?" "Why did this message not get a response?" That's the AI-native approach.
-
-**Why isn't the setup working for me?**
-
-I don't know. Run `claude`, then run `/debug`. If claude finds an issue that is likely affecting other users, open a PR to modify the setup SKILL.md.
-
-**What changes will be accepted into the codebase?**
-
-Security fixes, bug fixes, and clear improvements to the base configuration. That's it.
-
-Everything else (new capabilities, OS compatibility, hardware support, enhancements) should be contributed as skills.
-
-This keeps the base system minimal and lets every user customize their installation without inheriting features they don't want.
-
-## Community
-
-Questions? Ideas? [Join the Discord](https://discord.gg/VGWXrf8x).
-
-## License
+## 许可证
 
 MIT

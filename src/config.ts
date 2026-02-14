@@ -1,7 +1,30 @@
 import path from 'path';
 
-export const ASSISTANT_NAME = process.env.ASSISTANT_NAME || 'Andy';
+export const ASSISTANT_NAME = process.env.ASSISTANT_NAME || 'DSP';
 export const LOCAL_MODE = process.env.LOCAL_MODE === 'true';
+
+// API Configuration - Support both Anthropic and OpenRouter
+export const API_PROVIDER = (process.env.API_PROVIDER || 'openrouter').toLowerCase();
+export const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
+export const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || '';
+export const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || 'anthropic/claude-3.5-sonnet';
+
+// Get the effective API key based on provider
+export function getApiKey(): string {
+  if (API_PROVIDER === 'openrouter') {
+    return OPENROUTER_API_KEY;
+  }
+  return ANTHROPIC_API_KEY;
+}
+
+// Get API base URL
+export function getApiBaseUrl(): string | undefined {
+  if (API_PROVIDER === 'openrouter') {
+    return 'https://openrouter.ai/api/v1';
+  }
+  return undefined; // Anthropic uses default
+}
+
 export const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 export const TELEGRAM_ONLY = process.env.TELEGRAM_ONLY === 'true';
 export const TELEGRAM_BOT_POOL = (process.env.TELEGRAM_BOT_POOL || '')
